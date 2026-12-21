@@ -1,0 +1,117 @@
+# 🚦 Smart City Traffic Forecasting
+
+An end-to-end machine learning project that forecasts hourly vehicle traffic at four smart-city junctions, and ships as an interactive web dashboard.
+
+Built as a BTech final-year project: full pipeline from raw sensor data → EDA → feature engineering → model comparison → forecasting → a live Streamlit dashboard.
+
+---
+
+## 📌 Overview
+
+City authorities want to move from reactive to proactive traffic management. This project analyzes ~2 years of hourly vehicle-count data from 4 traffic junctions and builds a forecasting model that predicts future traffic — enabling smarter signal timing, staffing decisions, and infrastructure planning.
+
+**Problem type:** Multi-junction time-series regression (hourly vehicle count forecasting)
+
+## 📊 Dataset
+
+| File | Rows | Description |
+|---|---|---|
+| `smartcity_ds.csv` | 48,120 | Historical hourly traffic counts (Nov 2015 – Jun 2017), 4 junctions. Contains the target column `Vehicles`. |
+| `smartcity_dataset.csv` | 11,808 | Future period (Jul – Oct 2017), same junctions, **no target column** — used to demonstrate real forecasting. |
+
+**Columns:** `DateTime`, `Junction` (1–4), `Vehicles` (target), `ID` (redundant, dropped).
+
+⚠️ **Note:** Junction 4 only has data from Jan 2017 onward (~6 months) — the other three junctions have the full ~20-month history. This is treated explicitly throughout the project rather than ignored.
+
+## 🔍 Key Findings (EDA)
+
+- **Junction 1** is the busiest by far (avg ~45 vehicles/hr vs ~7–14 for the others) and shows a clear **long-term upward growth trend** (~3x over the dataset's timespan) — not just seasonal cycling.
+- Clear **daily** (rush hour) and **weekly** (weekday vs weekend) seasonality across all junctions.
+- Occasional large traffic spikes (e.g. Junction 3) were investigated and confirmed to be genuine events (consecutive elevated hours in the evening), not sensor errors — kept in the data rather than removed.
+
+## 🧠 Modeling Approach
+
+- **Feature engineering:** calendar features (hour, day of week, month, weekend flag), a `DaysSinceStart` trend feature, lag features (`Lag_1`, `Lag_24`, `Lag_168`), and rolling averages (24h, 168h) — all computed **per junction** and properly shifted to avoid data leakage.
+- **Train/test split:** chronological, split **per junction** at each junction's own 80% time mark (not one global cutoff) — since junctions have unequal history lengths.
+- **Baseline:** naive persistence (last hour's value) — outperformed daily/weekly seasonal-naive baselines.
+- **Models compared:** Linear Regression, Random Forest, XGBoost, and SARIMA (classical time-series).
+
+### Results (Test Set)
+
+| Model | MAE | RMSE | MAPE |
+|---|---|---|---|
+| Baseline (Persistence) | 4.16 | 6.17 | 17.47% |
+| Linear Regression | 3.44 | 5.23 | 14.80% |
+| Random Forest | 3.32 | 5.27 | 14.49% |
+| **XGBoost (best)** | **3.17** | **5.17** | **13.49%** |
+| SARIMA (daily seasonality only) | — | — | *underperformed baseline* |
+
+**XGBoost was selected as the final model**, improving ~20–27% over baseline across all four junctions. SARIMA was tested and rejected — it can't jointly model daily + weekly seasonality without excessive computational cost, and can't use exogenous features the way XGBoost can.
+
+Multi-step forecasting was validated recursively (using the model's own predictions as it steps forward in time) and shown to degrade only modestly out to a 7-day horizon, confirming it's reliable for week-ahead planning, not just next-hour prediction.
+
+## 💡 Business Insights
+
+- **Junction 1** needs the most attention — highest volume and fastest growth; prioritize signal timing upgrades and infrastructure investment here.
+- **Weekday daytime/evening hours** (~10 AM–11 PM at Junction 1) are the peak congestion windows across the dataset.
+- **Junction 4's forecasts** should be treated with more caution given its shorter history.
+- Traffic surges correlate with specific evenings — worth cross-referencing against a city event calendar in future work.
+
+## 🖥️ Interactive Dashboard
+
+The project ships as a **Streamlit web app** with 4 views:
+1. **Historical: Actual vs Predicted** — model accuracy on held-out test data, per junction
+2. **Future Forecast (Next 7 Days)** — live recursive forecast beyond the historical data
+3. **Model Comparison** — full metrics table, overall and per-junction
+4. **Business Insights** — plain-language recommendations
+
+### Run it locally
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Opens automatically at `http://localhost:8501`. Make sure `smartcity_ds.csv` and `smartcity_dataset.csv` are in the same folder as `app.py`.
+
+### Deploy it as a public website
+
+1. Push this repo to GitHub (public)
+2. Go to [share.streamlit.io](https://share.streamlit.io) → sign in with GitHub
+3. "New app" → select this repo → main file: `app.py`
+4. Get a public URL like `yourname-smartcity-traffic.streamlit.app`
+
+## 📁 Repository Structure
+
+```
+.
+├── app.py                              # Streamlit dashboard (main deliverable)
+├── requirements.txt                    # Python dependencies
+├── smartcity_ds.csv                    # Historical training data
+├── smartcity_dataset.csv               # Future/unlabeled data
+├── SmartCity_Traffic_Dashboard.ipynb   # Voila-compatible notebook version (alternative)
+└── README.md
+```
+
+## 🛠️ Tech Stack
+
+- **Modeling:** Python, pandas, NumPy, scikit-learn, XGBoost, statsmodels
+- **Visualization:** Plotly, Matplotlib, Seaborn
+- **Dashboard/Deployment:** Streamlit (also available as a Voila-based notebook)
+
+## 🔮 Future Scope
+
+- Merge an external holiday/festival calendar to explicitly model event-driven surges
+- Extend Junction 4's model as more historical data accumulates
+- Add per-junction model tuning (currently one shared XGBoost model with `Junction` as a feature)
+- Explore ensembling XGBoost with a lightweight seasonal component for longer-horizon forecasts
+
+## ⚠️ Limitations
+
+- Forecasts assume future traffic follows patterns similar to historical data — major disruptions (new roads, policy changes) aren't accounted for.
+- Junction 4's shorter history makes its forecasts less reliable than the other three junctions.
+- No ground-truth exists for the `smartcity_dataset.csv` period, so those forecasts can't be numerically validated — only sanity-checked against known patterns.
+
+---
+
+*Built as a BTech CSE final-year project — full pipeline from raw data to a deployed forecasting dashboard.*
